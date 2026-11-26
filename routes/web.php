@@ -8,6 +8,7 @@ use App\Http\Controllers\RouteGpxExportController;
 use App\Http\Controllers\LocationSearchController;
 use App\Http\Controllers\RoutePreviewController;
 use App\Http\Controllers\RouteWaypointController;
+use App\Http\Controllers\RacePlanController;
 use Illuminate\Support\Facades\Route;
 
 Route::get('/', DashboardController::class)->name('dashboard');
@@ -28,6 +29,14 @@ Route::get('routes/{route}/checkpoints', RouteCheckpointController::class)
     ->name('routes.checkpoints.index');
 Route::apiResource('routes.waypoints', RouteWaypointController::class)
     ->only(['index', 'store', 'update', 'destroy']);
+Route::get('routes/{route}/race-plan', [RacePlanController::class, 'show'])
+    ->name('routes.race-plan.show');
+Route::post('routes/{route}/race-plan', [RacePlanController::class, 'store'])
+    ->name('routes.race-plan.store');
+Route::put('routes/{route}/race-plan', [RacePlanController::class, 'update'])
+    ->name('routes.race-plan.update');
+Route::delete('routes/{route}/race-plan', [RacePlanController::class, 'destroy'])
+    ->name('routes.race-plan.destroy');
 Route::get('routes/{route}/edit', [RouteController::class, 'edit'])->name('routes.edit');
 
 Route::apiResource('routes', RouteController::class);

@@ -28,7 +28,7 @@ class RouteGeometryService
             $startLongitude = (float) $start['longitude'];
             $endLatitude = (float) $end['latitude'];
             $endLongitude = (float) $end['longitude'];
-            $segmentLength = $this->distanceBetween($startLatitude, $startLongitude, $endLatitude, $endLongitude);
+            $segmentLength = $this->distanceBetweenCoordinates($startLatitude, $startLongitude, $endLatitude, $endLongitude);
             $latitudeScale = cos(deg2rad(($startLatitude + $endLatitude + $latitude) / 3));
             $startX = $startLongitude * $latitudeScale;
             $startY = $startLatitude;
@@ -44,7 +44,7 @@ class RouteGeometryService
                 : max(0.0, min(1.0, ((($targetX - $startX) * $deltaX) + (($targetY - $startY) * $deltaY)) / $lengthSquared));
             $projectedLatitude = $startLatitude + (($endLatitude - $startLatitude) * $fraction);
             $projectedLongitude = $startLongitude + (($endLongitude - $startLongitude) * $fraction);
-            $offset = $this->distanceBetween($latitude, $longitude, $projectedLatitude, $projectedLongitude);
+            $offset = $this->distanceBetweenCoordinates($latitude, $longitude, $projectedLatitude, $projectedLongitude);
 
             if ($offset < $bestOffset) {
                 $bestOffset = $offset;
@@ -57,7 +57,7 @@ class RouteGeometryService
         return $bestDistanceFromStart === null ? null : (int) round($bestDistanceFromStart);
     }
 
-    private function distanceBetween(float $latitudeA, float $longitudeA, float $latitudeB, float $longitudeB): float
+    public function distanceBetweenCoordinates(float $latitudeA, float $longitudeA, float $latitudeB, float $longitudeB): float
     {
         $earthRadiusMeters = 6_371_000;
         $latitudeDelta = deg2rad($latitudeB - $latitudeA);

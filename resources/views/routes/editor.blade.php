@@ -29,6 +29,12 @@
             'notes' => $waypoint->notes,
         ])->values()
         : [];
+    $racePlan = $route?->racePlan;
+    $racePlanStops = $racePlan?->stops->keyBy('waypoint_id') ?? collect();
+    $racePlanStartAt = $racePlan?->start_at?->setTimezone($racePlan->timezone)->format('Y-m-d\\TH:i');
+    $racePlanPaceSeconds = $racePlan?->target_pace_seconds_per_km ?? 360;
+    $racePlanDate = $racePlanStartAt ? substr($racePlanStartAt, 0, 10) : '';
+    $racePlanTime = $racePlanStartAt ? substr($racePlanStartAt, 11, 5) : '';
 @endphp
 
 @section('title', ($isEditing ? 'Edit Rute' : 'Buat Rute') . ' · Ultra Planner')
@@ -127,27 +133,87 @@
             <div class="route-alternatives" data-route-alternatives hidden aria-label="Pilihan jalur"></div>
         </div>
 
-        <div class="map-frame">
-            <div id="route-map" aria-label="Peta untuk menggambar rute"></div>
-            <div class="map-legend">
-                <span><i class="legend-dot legend-start"></i> Mulai</span>
-                <span><i class="legend-dot legend-control"></i> Titik kontrol</span>
-                <span><i class="legend-dot legend-finish"></i> Selesai</span>
-            </div>
-        </div>
+        <div class="route-builder-workspace">
+            <div class="route-builder-map-column">
+                <div class="map-frame">
+                    <div id="route-map" aria-label="Peta untuk menggambar rute"></div>
+                    <div class="map-legend">
+                        <span><i class="legend-dot legend-start"></i> Mulai</span>
+                        <span><i class="legend-dot legend-control"></i> Titik kontrol</span>
+                        <span><i class="legend-dot legend-finish"></i> Selesai</span>
+                    </div>
+                </div>
 
-        <section class="route-planning-panel" aria-labelledby="checkpoint-heading">
+                <section class="route-planning-panel builder-checkpoint-panel" aria-labelledby="checkpoint-heading">
+                    <div class="route-planning-heading">
+                        <div>
+                            <h2 id="checkpoint-heading">Checkpoint rute</h2>
+                            <p>Titik otomatis setiap 5 km dan satu titik finis, dihitung dari panjang lintasan.</p>
+                        </div>
+                        <strong data-checkpoint-count>0 checkpoint</strong>
+                    </div>
+                    <div class="checkpoint-list" data-checkpoint-list aria-live="polite">
+                        <p class="planning-empty">Checkpoint akan muncul setelah rute memiliki jarak.</p>
+                    </div>
+                </section>
+            </div>
+
+            <section class="route-planning-panel editor-race-plan-panel" data-editor-race-plan aria-labelledby="editor-race-plan-heading">
             <div class="route-planning-heading">
                 <div>
-                    <h2 id="checkpoint-heading">Checkpoint rute</h2>
-                    <p>Titik otomatis setiap 5 km dan satu titik finis, dihitung dari panjang lintasan.</p>
+                    <h2 id="editor-race-plan-heading">Race plan dan estimasi waktu</h2>
+                    <p>Atur waktu, pace, dan checkpoint rute.</p>
                 </div>
-                <strong data-checkpoint-count>0 checkpoint</strong>
+                <strong data-editor-race-total>Isi waktu mulai untuk melihat estimasi.</strong>
             </div>
-            <div class="checkpoint-list" data-checkpoint-list aria-live="polite">
-                <p class="planning-empty">Checkpoint akan muncul setelah rute memiliki jarak.</p>
+
+            <div class="race-plan-fields">
+                <label>Tanggal mulai
+                    <input type="date" data-editor-race-date value="{{ $racePlanDate }}">
+                </label>
+                <label>Jam mulai
+                    <input type="time" data-editor-race-time value="{{ $racePlanTime }}">
+                </label>
+                <div class="race-plan-pace-field">
+                    <div class="race-plan-control-heading"><span>Target pace</span><output data-editor-race-pace-label>{{ intdiv($racePlanPaceSeconds, 60) }}:{{ str_pad((string) ($racePlanPaceSeconds % 60), 2, '0', STR_PAD_LEFT) }} min/km</output></div>
+                    <input type="range" data-editor-race-pace min="180" max="1800" step="5" value="{{ $racePlanPaceSeconds }}" aria-label="Target pace dalam detik per kilometer">
+                </div>
+                <label>Interval checkpoint
+                    <div class="race-plan-interval-input"><input type="number" data-editor-race-interval min="0.5" max="100" step="0.5" value="{{ number_format(($racePlan?->checkpoint_interval_meters ?? 5000) / 1000, 1, '.', '') }}"><span>km</span></div>
+                </label>
+                <input type="hidden" data-editor-race-timezone value="{{ $racePlan?->timezone ?? 'Asia/Jakarta' }}">
             </div>
-        </section>
+
+            <div class="race-plan-stops">
+                <h3>Rencana berhenti</h3>
+                @if ($route?->waypoints->isEmpty() ?? true)
+                    <p class="planning-empty">Belum ada titik penting. Setelah rute tersimpan, tambahkan waypoint saat edit rute untuk mengatur durasi berhenti.</p>
+                @else
+                    <div class="race-plan-stop-list">
+                        @foreach ($route->waypoints as $waypoint)
+                            @php $plannedStop = $racePlanStops->get($waypoint->id); @endphp
+                            <label class="race-plan-stop-row" data-editor-race-stop-row>
+                                <input type="checkbox" data-editor-race-stop value="{{ $waypoint->id }}" @checked($plannedStop)>
+                                <span class="race-plan-stop-name"><strong>{{ $waypoint->name }}</strong><small>{{ $waypoint->waypoint_type === 'water_refill' ? 'Water station' : ($waypoint->waypoint_type === 'food_stop' ? 'Food station' : 'Checkpoint') }} · {{ $waypoint->distance_meters !== null ? number_format($waypoint->distance_meters / 1000, 1) . ' km' : 'Jarak belum tersedia' }}</small></span>
+                                <span class="race-plan-stop-duration"><input type="number" data-editor-race-stop-minutes min="0" max="1440" step="1" value="{{ $plannedStop ? (int) ceil($plannedStop->stop_duration_seconds / 60) : 5 }}" aria-label="Durasi berhenti di {{ $waypoint->name }} dalam menit"> menit</span>
+                            </label>
+                        @endforeach
+                    </div>
+                @endif
+            </div>
+
+            <div class="race-plan-estimate editor-race-preview" data-editor-race-preview hidden>
+                <div class="race-plan-summary" data-editor-race-summary></div>
+                <div class="race-plan-table-wrap" data-editor-race-table hidden>
+                    <table class="race-plan-table">
+                        <thead><tr><th>Titik</th><th>Jarak</th><th>ETA tiba</th><th>Berangkat</th><th>Berhenti</th></tr></thead>
+                        <tbody data-editor-race-schedule></tbody>
+                    </table>
+                </div>
+                <p class="race-plan-disclaimer">Estimasi berdasarkan pace dan waktu berhenti, belum menyesuaikan medan. Rencana ini tidak dimasukkan ke file GPX.</p>
+            </div>
+            </section>
+        </div>
 
         @if ($isEditing)
             <section class="route-planning-panel waypoint-panel" aria-labelledby="waypoint-heading">
@@ -229,6 +295,7 @@
             'elevationGainMeters' => $route?->elevation_gain_meters,
             'elevationLossMeters' => $route?->elevation_loss_meters,
             'elevationSource' => $route?->elevation_source,
+            'racePlanExists' => $racePlan !== null,
         ]);
     </script>
 @endpush

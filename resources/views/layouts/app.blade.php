@@ -37,6 +37,7 @@
         <main class="page-content">
             @yield('content')
         </main>
+        <div class="app-toast" data-app-toast role="status" aria-live="polite" hidden></div>
     </div>
 
     @stack('scripts')

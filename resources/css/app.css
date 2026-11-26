@@ -350,6 +350,23 @@ h1 { margin: 0; color: var(--ink); font-family: var(--font-display); font-size: 
 .location-search-meta small { color: #78869d; font-size: 11px; text-align: right; }
 .map-frame { position: relative; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
 #route-map { width: 100%; height: min(66vh, 700px); min-height: 430px; background: #e8ece5; }
+.route-builder-workspace { display: grid; grid-template-columns: minmax(0, 1.65fr) minmax(350px, .9fr); align-items: start; gap: 16px; padding: 18px 22px; }
+.route-builder-map-column { min-width: 0; }
+.route-builder-map-column .map-frame { overflow: hidden; border: 1px solid var(--line); border-radius: 14px; }
+.route-builder-map-column #route-map { height: min(70vh, 760px); min-height: 520px; }
+.route-builder-map-column .builder-checkpoint-panel { margin: 14px 0 0; }
+.editor-race-plan-panel { display: flex; height: min(70vh, 760px); min-height: 520px; flex-direction: column; overflow-y: auto; margin: 0; }
+.editor-race-plan-panel .route-planning-heading { display: flex; align-items: flex-start; flex-direction: column; gap: 7px; }
+.editor-race-plan-panel .route-planning-heading > div { width: 100%; display: grid; gap: 5px; }
+.editor-race-plan-panel .route-planning-heading h2 { font-size: 16px; white-space: normal; }
+.editor-race-plan-panel .route-planning-heading p { margin: 0; }
+.editor-race-plan-panel .route-planning-heading > strong { white-space: normal; }
+.editor-race-plan-panel .race-plan-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.editor-race-plan-panel .race-plan-pace-field { grid-column: 1 / -1; }
+.editor-race-plan-panel .race-plan-stops { flex: 0 0 auto; }
+.editor-race-plan-panel .race-plan-stop-list { max-height: 180px; overflow-y: auto; padding-right: 3px; }
+.editor-race-plan-panel .editor-race-preview { flex: 0 0 auto; }
+.editor-race-plan-panel .race-plan-table-wrap { max-height: 230px; overflow: auto; }
 .map-legend { position: absolute; right: 14px; bottom: 25px; z-index: 500; display: flex; gap: 13px; padding: 10px 13px; border: 1px solid #ffffffb8; border-radius: 9px; background: #ffffffed; box-shadow: 0 2px 9px #1c332115; color: #405271; font-size: 12px; }
 .map-legend span { display: inline-flex; align-items: center; gap: 6px; }
 .legend-dot { width: 8px; height: 8px; display: inline-block; border-radius: 50%; }
@@ -358,6 +375,10 @@ h1 { margin: 0; color: var(--ink); font-family: var(--font-display); font-size: 
 .map-note { max-width: 800px; margin: 0; color: #71809a; font-size: 13px; line-height: 1.55; }
 .form-message { max-width: 340px; margin: 0; color: #51745d; font-size: 13px; line-height: 1.5; }
 .form-message.is-error { color: #ad443b; }
+.app-toast { position: fixed; right: 24px; bottom: 24px; z-index: 2500; max-width: min(420px, calc(100vw - 32px)); padding: 14px 18px; border: 1px solid #cfe8d6; border-radius: 12px; background: #f0fbf3; color: #285b37; box-shadow: 0 12px 32px #172b4526; font-size: 14px; font-weight: 600; line-height: 1.45; }
+.app-toast.is-error { border-color: #f0caca; background: #fff4f3; color: #9a352f; }
+.app-toast[hidden] { display: none; }
+@media (max-width: 620px) { .app-toast { right: 16px; bottom: 16px; left: 16px; max-width: none; } }
 
 .route-marker-shell { border: 0; background: transparent; }
 .route-marker { width: 30px; height: 30px; display: grid; place-items: center; border: 3px solid #fff; border-radius: 50%; color: #fff; box-shadow: 0 2px 8px #17251d70; font-size: 11px; font-weight: 700; }
@@ -377,13 +398,60 @@ h1 { margin: 0; color: var(--ink); font-family: var(--font-display); font-size: 
 .leaflet-control-attribution { font-size: 10px !important; }
 
 .detail-stats { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 12px; margin-bottom: 16px; }
+.detail-page-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; }
 .detail-stats article { display: grid; gap: 6px; padding: 16px 18px; border: 1px solid var(--line); border-radius: 12px; background: linear-gradient(145deg, #fff, #f8faff); }
 .detail-stats span { color: #74819a; font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: .06em; }
 .detail-stats strong { color: #23385e; font-size: 20px; }
 .detail-elevation-panel { margin: 0 0 16px; }
 .detail-planning-panel { margin: 0 0 16px; }
+.race-plan-fields { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; }
+.race-plan-fields > label, .race-plan-pace-field { display: grid; align-content: start; gap: 7px; color: #465978; font-size: 13px; font-weight: 600; }
+.race-plan-fields input, .race-plan-stop-duration input { min-width: 0; height: 42px; padding: 0 11px; border: 1px solid #dce4f4; border-radius: 9px; outline: none; background: #fff; color: var(--ink); font: inherit; font-size: 14px; }
+.race-plan-fields input:focus, .race-plan-stop-duration input:focus { border-color: #849cff; box-shadow: 0 0 0 3px #496bf51b; }
+.race-plan-fields input[type="range"] { width: 100%; height: 20px; padding: 0; border: 0; background: transparent; accent-color: #3155e5; box-shadow: none; cursor: pointer; }
+.race-plan-control-heading { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.race-plan-control-heading output { color: #23385e; font-size: 15px; font-weight: 700; white-space: nowrap; }
+.race-plan-interval-input { display: flex; align-items: center; gap: 8px; }
+.race-plan-interval-input input { width: 120px; }
+.race-plan-interval-input span { color: #71809a; font-size: 13px; font-weight: 500; }
+.race-plan-stops { margin-top: 18px; padding-top: 16px; border-top: 1px solid #edf0f7; }
+.race-plan-stops h3 { margin: 0 0 10px; color: #304466; font-size: 14px; }
+.race-plan-stop-list { display: grid; gap: 8px; }
+.race-plan-stop-row { display: flex; align-items: center; gap: 11px; padding: 10px 12px; border: 1px solid #e6ebf4; border-radius: 10px; background: #fbfcff; }
+.race-plan-stop-row > input { width: 17px; height: 17px; accent-color: #3155e5; }
+.race-plan-stop-name { display: grid; flex: 1; gap: 3px; min-width: 0; }
+.race-plan-stop-name strong { overflow-wrap: anywhere; color: #304466; font-size: 14px; }
+.race-plan-stop-name small { color: #74819a; font-size: 12px; }
+.race-plan-stop-duration { display: flex; align-items: center; gap: 7px; color: #71809a; font-size: 13px; white-space: nowrap; }
+.race-plan-stop-duration input { width: 84px; }
+.race-plan-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; margin-top: 16px; }
+.race-plan-message { margin: 0; color: #51745d; font-size: 13px; }
+.race-plan-message.is-error { color: #ad443b; }
+.race-plan-total { color: #3155e5; font-size: 13px; }
+.race-plan-total[hidden], .race-plan-actions [hidden], .race-plan-estimate[hidden] { display: none; }
+.race-plan-estimate { margin-top: 18px; padding-top: 18px; border-top: 1px solid #edf0f7; }
+.editor-race-preview .race-plan-summary { display: block; margin-bottom: 10px; color: #354967; font-size: 14px; font-weight: 600; }
+.editor-race-preview .race-plan-summary p { margin: 0; }
+.race-plan-summary { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin-bottom: 14px; }
+.race-plan-summary article { display: grid; gap: 5px; padding: 13px 15px; border: 1px solid #e6ebf4; border-radius: 10px; background: #f8faff; }
+.race-plan-summary span { color: #74819a; font-size: 12px; }
+.race-plan-summary strong { color: #23385e; font-size: 17px; }
+.race-plan-table-wrap { overflow-x: auto; }
+.race-plan-table { width: 100%; border-collapse: collapse; font-size: 13px; text-align: left; }
+.race-plan-table th, .race-plan-table td { padding: 10px 12px; border-bottom: 1px solid #edf0f7; white-space: nowrap; }
+.race-plan-table th { color: #687894; font-size: 12px; font-weight: 650; }
+.race-plan-table td { color: #354967; }
+.race-plan-table td:last-child { white-space: normal; }
+.race-plan-disclaimer { margin: 12px 0 0; color: #74819a; font-size: 12px; line-height: 1.5; }
 .detail-map { width: 100%; height: min(64vh, 660px); min-height: 420px; background: #e8ece5; }
 .detail-map-card .map-note { max-width: none; padding: 12px 16px; }
+
+@media (max-width: 1100px) {
+    .route-builder-workspace { grid-template-columns: 1fr; }
+    .route-builder-map-column #route-map { height: 62vh; min-height: 460px; }
+    .editor-race-plan-panel { height: auto; min-height: 0; overflow: visible; }
+    .editor-race-plan-panel .race-plan-stop-list { max-height: 240px; }
+}
 
 @media (max-width: 900px) {
     .topbar { gap: 26px; }
@@ -393,6 +461,7 @@ h1 { margin: 0; color: var(--ink); font-family: var(--font-display); font-size: 
     .home-hero-art { min-height: 430px; }
     .route-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     .detail-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .race-plan-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     .home-section-heading, .home-insights-heading { align-items: flex-start; flex-direction: column; gap: 12px; }
     .home-insight-grid { grid-template-columns: 1fr; }
     .home-community { grid-template-columns: auto minmax(0, 1fr); }
@@ -439,6 +508,7 @@ h1 { margin: 0; color: var(--ink); font-family: var(--font-display); font-size: 
     .page-heading, .editor-heading { align-items: flex-start; }
     .page-heading { flex-direction: column; }
     .editor-heading { flex-direction: column; gap: 14px; }
+    .detail-page-actions { width: 100%; }
     .route-card { grid-template-columns: minmax(0, 1fr) auto; gap: 12px; padding: 14px; }
     .route-card-main { grid-column: 1 / -1; }
     .route-card-actions { grid-column: 2; grid-row: 2; }
@@ -448,6 +518,9 @@ h1 { margin: 0; color: var(--ink); font-family: var(--font-display); font-size: 
     .route-name-field { width: 100%; }
     .toolbar-actions { justify-content: flex-start; }
     .location-search-row { padding: 0 16px 14px; }
+    .route-builder-workspace { gap: 14px; padding: 0 16px 14px; }
+    .route-builder-map-column .builder-checkpoint-panel { margin-top: 12px; }
+    .route-builder-map-column #route-map { height: 58vh; min-height: 360px; }
     .location-search-controls { gap: 7px; }
     .location-search-controls .button { padding: 0 12px; }
     .location-search-meta { align-items: flex-start; flex-direction: column; gap: 4px; }
@@ -481,6 +554,13 @@ h1 { margin: 0; color: var(--ink); font-family: var(--font-display); font-size: 
     .detail-stats span { font-size: 11px; }
     .detail-stats strong { font-size: 16px; }
     .detail-map { min-height: 360px; }
+    .race-plan-fields, .race-plan-summary { grid-template-columns: 1fr; }
+    .editor-race-plan-panel .race-plan-fields { grid-template-columns: 1fr; }
+    .editor-race-plan-panel .race-plan-pace-field { grid-column: auto; }
+    .race-plan-stop-row { align-items: flex-start; flex-wrap: wrap; }
+    .race-plan-stop-duration { margin-left: 28px; }
+    .race-plan-actions { align-items: stretch; flex-direction: column; }
+    .race-plan-actions .button { width: 100%; }
 }
 
 @media (max-width: 380px) {

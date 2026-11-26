@@ -2,8 +2,34 @@ import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 
 const csrfToken = document.querySelector('meta[name="csrf-token"]')?.content;
+const routeSaveToastKey = 'ultraPlannerRouteSaveToast';
+
+let appToastTimeout = null;
+
+function showAppToast(message, isError = false) {
+    const toast = document.querySelector('[data-app-toast]');
+    if (!toast) return;
+
+    toast.textContent = message;
+    toast.classList.toggle('is-error', isError);
+    toast.hidden = false;
+    window.clearTimeout(appToastTimeout);
+    appToastTimeout = window.setTimeout(() => {
+        toast.hidden = true;
+    }, 5200);
+}
 
 document.addEventListener('DOMContentLoaded', () => {
+    try {
+        const savedMessage = sessionStorage.getItem(routeSaveToastKey);
+        if (savedMessage) {
+            sessionStorage.removeItem(routeSaveToastKey);
+            showAppToast(savedMessage);
+        }
+    } catch {
+        // Storage may be unavailable; the editor still saves and navigates normally.
+    }
+
     initializeRouteEditor();
     initializeRouteViewer();
     initializeRouteList();
@@ -427,6 +453,17 @@ function initializeRouteEditor() {
     const retryWaypointButton = editor.querySelector('[data-retry-waypoint]');
     const waypointSelection = editor.querySelector('[data-waypoint-selection]');
     const waypointHelp = editor.querySelector('[data-waypoint-help]');
+    const raceDateInput = editor.querySelector('[data-editor-race-date]');
+    const raceTimeInput = editor.querySelector('[data-editor-race-time]');
+    const racePaceInput = editor.querySelector('[data-editor-race-pace]');
+    const racePaceLabel = editor.querySelector('[data-editor-race-pace-label]');
+    const raceIntervalInput = editor.querySelector('[data-editor-race-interval]');
+    const raceTimezoneInput = editor.querySelector('[data-editor-race-timezone]');
+    const raceTotal = editor.querySelector('[data-editor-race-total]');
+    const racePreview = editor.querySelector('[data-editor-race-preview]');
+    const raceSummary = editor.querySelector('[data-editor-race-summary]');
+    const raceTable = editor.querySelector('[data-editor-race-table]');
+    const raceSchedule = editor.querySelector('[data-editor-race-schedule]');
 
     const map = createMap(mapElement, config);
     initializeLocationSearch(map, config);
@@ -477,6 +514,137 @@ function initializeRouteEditor() {
         return trackPoints;
     }
 
+    function updateRacePlanPreview() {
+        if (!raceDateInput || !raceTimeInput || !raceTotal || !racePreview || !raceTable || !raceSchedule || !raceSummary) return;
+
+        raceSchedule.replaceChildren();
+        raceSummary.replaceChildren();
+        racePreview.hidden = true;
+        raceTable.hidden = true;
+        const paceSeconds = Number(racePaceInput.value) || 0;
+        if (racePaceLabel) {
+            racePaceLabel.value = `${Math.floor(paceSeconds / 60)}:${String(paceSeconds % 60).padStart(2, '0')} min/km`;
+            racePaceLabel.textContent = racePaceLabel.value;
+        }
+        const startValue = raceDateInput.value && raceTimeInput.value
+            ? `${raceDateInput.value}T${raceTimeInput.value}`
+            : '';
+        const distanceMeters = routingMode === 'foot' && routeIsCurrent && routedDistanceMeters !== null
+            ? routedDistanceMeters
+            : distanceOf(visibleTrack());
+
+        if (routingMode === 'foot' && (!routeIsCurrent || trackPoints.length < 2)) {
+            raceTotal.textContent = 'Tunggu sampai hitung Ikuti jalan selesai.';
+            return;
+        }
+        if (distanceMeters <= 0) {
+            raceTotal.textContent = 'Gambar rute untuk menghitung estimasi.';
+            return;
+        }
+
+        const intervalMeters = Math.round((Number(raceIntervalInput.value) || 0) * 1000);
+        if (paceSeconds <= 0 || intervalMeters < 500) {
+            raceTotal.textContent = 'Periksa pace dan interval checkpoint.';
+            return;
+        }
+
+        const events = new Map();
+        for (let distance = intervalMeters, checkpointIndex = 0; distance < distanceMeters && checkpointIndex < 500; distance += intervalMeters, checkpointIndex += 1) {
+            events.set(distance, { distance, name: 'Checkpoint', stops: [] });
+        }
+        const finishDistance = Math.round(distanceMeters);
+        events.set(finishDistance, { ...(events.get(finishDistance) ?? {}), distance: finishDistance, name: 'Finis', stops: [] });
+
+        editor.querySelectorAll('[data-editor-race-stop]:checked').forEach((checkbox) => {
+            const row = checkbox.closest('[data-editor-race-stop-row]');
+            const waypoint = waypoints.find((item) => String(item.id) === checkbox.value);
+            const stopDistance = Number(waypoint?.distance_meters);
+            if (!waypoint || !Number.isFinite(stopDistance)) return;
+            const distance = Math.max(0, Math.min(finishDistance, Math.round(stopDistance)));
+            const event = events.get(distance) ?? { distance, name: waypoint.name, stops: [] };
+            event.stops.push({
+                name: waypoint.name,
+                seconds: Math.max(0, Number(row?.querySelector('[data-editor-race-stop-minutes]')?.value) || 0) * 60,
+            });
+            events.set(distance, event);
+        });
+
+        const formatDuration = (seconds) => {
+            const totalMinutes = Math.round(seconds / 60);
+            const hours = Math.floor(totalMinutes / 60);
+            const minutes = totalMinutes % 60;
+            return hours ? `${hours} jam ${minutes} mnt` : `${minutes} mnt`;
+        };
+
+        const movingSeconds = Math.round((paceSeconds * distanceMeters) / 1000);
+        const totalStopSeconds = [...events.values()].reduce(
+            (sum, event) => sum + event.stops.reduce((stopSum, stop) => stopSum + stop.seconds, 0),
+            0,
+        );
+        const totalSeconds = movingSeconds + totalStopSeconds;
+
+        if (!startValue) {
+            raceTotal.textContent = `Estimasi durasi ${formatDuration(totalSeconds)}`;
+            racePreview.hidden = false;
+            const summary = document.createElement('p');
+            summary.textContent = `${(distanceMeters / 1000).toFixed(1)} km · bergerak ${formatDuration(movingSeconds)} · berhenti ${formatDuration(totalStopSeconds)} · total ${formatDuration(totalSeconds)}. Isi tanggal dan jam untuk melihat ETA checkpoint.`;
+            raceSummary.append(summary);
+            return;
+        }
+
+        const timezone = raceTimezoneInput?.value || 'Asia/Jakarta';
+        const [datePart, timePart] = startValue.split('T');
+        const [year, month, day] = datePart.split('-').map(Number);
+        const [hour, minute] = timePart.split(':').map(Number);
+        const localAsUtc = Date.UTC(year, month - 1, day, hour, minute);
+        const zonedParts = new Intl.DateTimeFormat('en-CA', {
+            timeZone: timezone,
+            year: 'numeric', month: '2-digit', day: '2-digit',
+            hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
+        }).formatToParts(new Date(localAsUtc));
+        const part = Object.fromEntries(zonedParts.map(({ type, value }) => [type, Number(value)]));
+        const offset = Date.UTC(part.year, part.month - 1, part.day, part.hour, part.minute) - localAsUtc;
+        const startTimestamp = localAsUtc - offset;
+        if (!Number.isFinite(startTimestamp)) {
+            raceTotal.textContent = 'Waktu mulai tidak valid.';
+            return;
+        }
+        const formatTime = (timestamp) => new Intl.DateTimeFormat('id-ID', {
+            timeZone: timezone, hour: '2-digit', minute: '2-digit', day: '2-digit', month: 'short',
+        }).format(new Date(timestamp));
+
+        let previousStopSeconds = 0;
+        [...events.values()].sort((a, b) => a.distance - b.distance).forEach((event) => {
+            const movingSeconds = Math.round((paceSeconds * event.distance) / 1000);
+            const arrival = startTimestamp + (movingSeconds + previousStopSeconds) * 1000;
+            const stopSeconds = event.stops.reduce((sum, stop) => sum + stop.seconds, 0);
+            const departure = arrival + stopSeconds * 1000;
+            const row = document.createElement('tr');
+            const cells = [
+                event.stops.length ? `${event.name} · ${event.stops.map((stop) => stop.name).join(', ')}` : event.name,
+                formatRouteDistance(event.distance),
+                formatTime(arrival),
+                formatTime(departure),
+                formatDuration(stopSeconds),
+            ];
+            cells.forEach((value) => {
+                const cell = document.createElement('td');
+                cell.textContent = value;
+                row.append(cell);
+            });
+            raceSchedule.append(row);
+            previousStopSeconds += stopSeconds;
+        });
+
+        const finishTimestamp = startTimestamp + totalSeconds * 1000;
+        raceTotal.textContent = `Estimasi finis ${formatTime(finishTimestamp)}`;
+        racePreview.hidden = false;
+        raceTable.hidden = false;
+        const summary = document.createElement('p');
+        summary.textContent = `${(distanceMeters / 1000).toFixed(1)} km · bergerak ${formatDuration(movingSeconds)} · berhenti ${formatDuration(totalStopSeconds)} · total ${formatDuration(totalSeconds)} · finis sekitar ${formatTime(finishTimestamp)}`;
+        raceSummary.append(summary);
+    }
+
     function updateSummary() {
         const previewPoints = visibleTrack();
         const distance = routingMode === 'foot' && routeIsCurrent && routedDistanceMeters !== null
@@ -490,6 +658,7 @@ function initializeRouteEditor() {
             : 'perkiraan jarak garis';
         undoButton.disabled = controlPoints.length === 0;
         clearButton.disabled = controlPoints.length === 0;
+        updateRacePlanPreview();
     }
 
     function renderAlternatives() {
@@ -1312,14 +1481,29 @@ function initializeRouteEditor() {
             return;
         }
 
-        if (elevationCalculationPending) {
-            showMessage('Tunggu sebentar sampai estimasi elevasi selesai dimuat.', true);
-            return;
-        }
-
         if (routingMode === 'foot' && (!routeIsCurrent || trackPoints.length < 2)) {
             showMessage('Tunggu sampai jalur mengikuti jalan selesai dihitung. Jika layanan belum tersedia, matikan opsi Ikuti jalan untuk menyimpan garis langsung.', true);
             return;
+        }
+
+        let savedWithoutElevation = false;
+        if (elevationCalculationPending) {
+            saveButton.disabled = true;
+            saveExportButton.disabled = true;
+            showMessage('Menunggu estimasi elevasi sebentar sebelum menyimpan…');
+            const waitUntil = Date.now() + 12000;
+            while (elevationCalculationPending && Date.now() < waitUntil) {
+                await new Promise((resolve) => window.setTimeout(resolve, 100));
+            }
+
+            if (elevationCalculationPending) {
+                cancelElevationPreview();
+                savedWithoutElevation = true;
+                elevationStatus.textContent = 'Estimasi elevasi belum tersedia. Rute tetap bisa disimpan tanpa data elevasi.';
+                elevationStatus.classList.add('is-error');
+                renderElevationChart(elevationChart, []);
+                showMessage('Layanan elevasi lambat; rute tetap disimpan tanpa elevasi.');
+            }
         }
 
         const submittedTrack = trackPoints.length >= 2 ? trackPoints : controlPoints;
@@ -1334,6 +1518,24 @@ function initializeRouteEditor() {
                 track_segment_index,
             })),
         };
+
+        if (raceDateInput?.value && raceTimeInput?.value) {
+            const targetPace = Number(racePaceInput.value) || 0;
+            const checkpointIntervalMeters = Math.round((Number(raceIntervalInput.value) || 0) * 1000);
+            payload.race_plan = {
+                start_at: `${raceDateInput.value}T${raceTimeInput.value}`,
+                timezone: raceTimezoneInput?.value || 'Asia/Jakarta',
+                target_pace_seconds_per_km: targetPace,
+                checkpoint_interval_meters: checkpointIntervalMeters,
+                stops: [...editor.querySelectorAll('[data-editor-race-stop]:checked')].map((checkbox) => {
+                    const row = checkbox.closest('[data-editor-race-stop-row]');
+                    return {
+                        waypoint_id: Number(checkbox.value),
+                        stop_duration_seconds: Math.round((Number(row?.querySelector('[data-editor-race-stop-minutes]')?.value) || 0) * 60),
+                    };
+                }),
+            };
+        }
 
         saveButton.disabled = true;
         saveExportButton.disabled = true;
@@ -1363,6 +1565,14 @@ function initializeRouteEditor() {
             if (!savedRouteId) throw new Error('Rute tersimpan, tetapi ID rute tidak ditemukan.');
 
             if (!exportAfterSave) {
+                const savedMessage = savedWithoutElevation
+                    ? 'Rute berhasil disimpan. Estimasi elevasi belum tersedia.'
+                    : 'Rute berhasil disimpan.';
+                try {
+                    sessionStorage.setItem(routeSaveToastKey, savedMessage);
+                } catch {
+                    // Continue with navigation if session storage is unavailable.
+                }
                 window.location.assign(config.showUrlTemplate.replace('__ROUTE_ID__', savedRouteId));
                 return;
             }
@@ -1397,9 +1607,14 @@ function initializeRouteEditor() {
             downloadLink.remove();
             window.setTimeout(() => URL.revokeObjectURL(fileUrl), 1000);
 
-            showMessage('Rute tersimpan dan file GPX berhasil diunduh.');
+            const successMessage = savedWithoutElevation
+                ? 'Rute tersimpan dan GPX diunduh tanpa data elevasi karena layanan belum merespons.'
+                : 'Rute tersimpan dan file GPX berhasil diunduh.';
+            showMessage(successMessage);
+            showAppToast(successMessage);
         } catch (error) {
             showMessage(error.message || 'Terjadi kendala saat menyimpan rute.', true);
+            showAppToast(error.message || 'Rute gagal disimpan.', true);
         } finally {
             saveButton.disabled = false;
             saveExportButton.disabled = false;
@@ -1410,6 +1625,15 @@ function initializeRouteEditor() {
 
     saveButton.addEventListener('click', () => saveRoute());
     saveExportButton.addEventListener('click', () => saveRoute(true));
+
+    [raceDateInput, raceTimeInput, racePaceInput, raceIntervalInput].forEach((input) => {
+        input?.addEventListener('input', updateRacePlanPreview);
+        input?.addEventListener('change', updateRacePlanPreview);
+    });
+    editor.querySelectorAll('[data-editor-race-stop], [data-editor-race-stop-minutes]').forEach((input) => {
+        input.addEventListener('input', updateRacePlanPreview);
+        input.addEventListener('change', updateRacePlanPreview);
+    });
 
     function showMessage(text, isError = false) {
         message.textContent = text;
@@ -1540,6 +1764,211 @@ function selectSearchResult(map, result) {
     map.setView([latitude, longitude], 14, { animate: true });
 }
 
+function formatRaceDuration(seconds) {
+    const totalSeconds = Math.max(0, Math.round(Number(seconds) || 0));
+    const hours = Math.floor(totalSeconds / 3600);
+    const minutes = Math.floor((totalSeconds % 3600) / 60);
+
+    if (hours > 0) return `${hours} jam ${minutes} menit`;
+    if (minutes > 0) return `${minutes} menit`;
+    return `${totalSeconds} detik`;
+}
+
+function formatRaceTime(value) {
+    if (!value) return '—';
+    const date = new Date(value);
+    if (Number.isNaN(date.getTime())) return '—';
+
+    return new Intl.DateTimeFormat('id-ID', {
+        day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit',
+    }).format(date);
+}
+
+function initializeRacePlan(config) {
+    const form = document.querySelector('[data-race-plan-form]');
+    if (!form || !config.racePlanUrl) return;
+
+    const message = form.querySelector('[data-race-plan-message]');
+    const saveButton = form.querySelector('[data-race-plan-save]');
+    const deleteButton = form.querySelector('[data-race-plan-delete]');
+    const paceInput = form.elements.target_pace_seconds_per_km;
+    const paceLabel = form.querySelector('[data-race-pace-label]');
+    const estimatePanel = document.querySelector('[data-race-plan-estimate]');
+    const summary = document.querySelector('[data-race-plan-summary]');
+    const totalLabel = document.querySelector('[data-race-plan-total]');
+    const scheduleBody = document.querySelector('[data-race-plan-schedule]');
+
+    const setMessage = (text, isError = false) => {
+        message.textContent = text;
+        message.classList.toggle('is-error', isError);
+    };
+
+    const updatePaceLabel = () => {
+        const paceSeconds = Number(paceInput.value) || 0;
+        paceLabel.value = `${Math.floor(paceSeconds / 60)}:${String(paceSeconds % 60).padStart(2, '0')} min/km`;
+        paceLabel.textContent = paceLabel.value;
+    };
+
+    paceInput.addEventListener('input', updatePaceLabel);
+    updatePaceLabel();
+
+    const renderEstimate = (payload) => {
+        const estimate = payload?.estimate;
+        if (!estimate || !Array.isArray(estimate.schedule)) return;
+
+        estimatePanel.hidden = false;
+        summary.replaceChildren();
+        [
+            ['Waktu bergerak', formatRaceDuration(estimate.estimated_moving_time_seconds)],
+            ['Waktu berhenti', formatRaceDuration(estimate.estimated_stop_time_seconds)],
+            ['Total estimasi', formatRaceDuration(estimate.estimated_total_time_seconds)],
+        ].forEach(([label, value]) => {
+            const item = document.createElement('article');
+            const title = document.createElement('span');
+            title.textContent = label;
+            const strong = document.createElement('strong');
+            strong.textContent = value;
+            item.append(title, strong);
+            summary.append(item);
+        });
+
+        const finish = estimate.schedule.find((item) => item.kind === 'finish');
+        totalLabel.hidden = !finish;
+        totalLabel.textContent = finish ? `Estimasi finis ${formatRaceTime(finish.arrival_at)}` : '';
+        scheduleBody.replaceChildren();
+        let checkpointIndex = 0;
+
+        estimate.schedule.forEach((item) => {
+            const row = document.createElement('tr');
+            const point = document.createElement('td');
+            if (item.kind === 'finish') {
+                point.textContent = 'Finis';
+            } else if (item.kind === 'checkpoint') {
+                checkpointIndex += 1;
+                point.textContent = `CP ${checkpointIndex}`;
+            } else {
+                point.textContent = item.name || 'Titik berhenti';
+            }
+
+            const distance = document.createElement('td');
+            distance.textContent = formatRouteDistance(item.distance_meters);
+            const arrival = document.createElement('td');
+            arrival.textContent = formatRaceTime(item.arrival_at);
+            const departure = document.createElement('td');
+            departure.textContent = formatRaceTime(item.departure_at);
+            const stop = document.createElement('td');
+            const stopNames = (item.stops ?? []).map((plannedStop) =>
+                `${plannedStop.name}: ${formatRaceDuration(plannedStop.duration_seconds)}`
+            );
+            stop.textContent = stopNames.length > 0 ? stopNames.join(', ') : '—';
+            row.append(point, distance, arrival, departure, stop);
+            scheduleBody.append(row);
+        });
+    };
+
+    const loadEstimate = async () => {
+        const response = await fetch(config.racePlanUrl, {
+            headers: { Accept: 'application/json' },
+            credentials: 'same-origin',
+        });
+        if (response.status === 404) return;
+        const payload = await response.json().catch(() => ({}));
+        if (!response.ok) throw new Error(payload.message ?? 'Race plan gagal dimuat.');
+        renderEstimate(payload);
+    };
+
+    if (form.dataset.racePlanExists === 'true') {
+        loadEstimate().catch((error) => setMessage(error.message, true));
+    }
+
+    form.addEventListener('submit', async (event) => {
+        event.preventDefault();
+        saveButton.disabled = true;
+        setMessage('Menyimpan race plan dan menghitung estimasi…');
+
+        const intervalKm = Number(form.elements.checkpoint_interval_km.value);
+        const stops = [...form.querySelectorAll('[data-race-stop-waypoint]:checked')].map((checkbox) => {
+            const row = checkbox.closest('.race-plan-stop-row');
+            const durationMinutes = Number(row.querySelector('[data-race-stop-minutes]').value);
+            return {
+                waypoint_id: Number(checkbox.value),
+                stop_duration_seconds: Math.round(durationMinutes * 60),
+            };
+        });
+        const payload = {
+            start_at: `${form.elements.start_date.value}T${form.elements.start_time.value}`,
+            timezone: form.elements.timezone.value,
+            target_pace_seconds_per_km: Number(paceInput.value),
+            checkpoint_interval_meters: Math.round(intervalKm * 1000),
+            stops,
+        };
+
+        try {
+            const exists = form.dataset.racePlanExists === 'true';
+            const response = await fetch(config.racePlanUrl, {
+                method: exists ? 'PUT' : 'POST',
+                credentials: 'same-origin',
+                headers: { Accept: 'application/json', 'Content-Type': 'application/json', 'X-CSRF-TOKEN': csrfToken },
+                body: JSON.stringify(payload),
+            });
+            const result = await response.json().catch(() => ({}));
+            if (!response.ok) {
+                const validationMessage = Object.values(result.errors ?? {}).flat()[0];
+                throw new Error(validationMessage ?? result.message ?? 'Race plan gagal disimpan.');
+            }
+
+            form.dataset.racePlanExists = 'true';
+            saveButton.textContent = 'Perbarui race plan';
+            deleteButton.hidden = false;
+            deleteButton.disabled = false;
+            renderEstimate(result);
+            setMessage('Race plan tersimpan. ETA ini masih berdasarkan pace datar.');
+        } catch (error) {
+            setMessage(error.message || 'Race plan gagal disimpan.', true);
+        } finally {
+            saveButton.disabled = false;
+        }
+    });
+
+    deleteButton.addEventListener('click', async () => {
+        if (!window.confirm('Hapus race plan untuk rute ini?')) return;
+        deleteButton.disabled = true;
+        setMessage('Menghapus race plan…');
+
+        try {
+            const response = await fetch(config.racePlanUrl, {
+                method: 'DELETE',
+                credentials: 'same-origin',
+                headers: { Accept: 'application/json', 'X-CSRF-TOKEN': csrfToken },
+            });
+            if (!response.ok) {
+                const result = await response.json().catch(() => ({}));
+                throw new Error(result.message ?? 'Race plan gagal dihapus.');
+            }
+
+            form.dataset.racePlanExists = 'false';
+            form.reset();
+            form.elements.start_date.value = '';
+            form.elements.start_time.value = '';
+            form.elements.timezone.value = 'Asia/Jakarta';
+            paceInput.value = '360';
+            updatePaceLabel();
+            form.elements.checkpoint_interval_km.value = '5';
+            form.querySelectorAll('[data-race-stop-waypoint]').forEach((checkbox) => {
+                checkbox.checked = false;
+            });
+            deleteButton.hidden = true;
+            saveButton.textContent = 'Simpan race plan';
+            estimatePanel.hidden = true;
+            totalLabel.hidden = true;
+            setMessage('Race plan dihapus.');
+        } catch (error) {
+            setMessage(error.message || 'Race plan gagal dihapus.', true);
+            deleteButton.disabled = false;
+        }
+    });
+}
+
 function initializeRouteViewer() {
     const mapElement = document.getElementById('route-viewer-map');
     const config = window.routeViewerConfig;
@@ -1662,6 +2091,8 @@ function initializeRouteViewer() {
             })
             .catch(() => {});
     }
+
+    initializeRacePlan(config);
 
     const mapPoints = [
         ...visiblePoints,

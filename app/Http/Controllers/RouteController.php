@@ -55,6 +55,10 @@ class RouteController extends Controller
                 $this->replaceTrackPoints($route, $validated['route_points'], $elevation, $geometry);
             }
 
+            if (array_key_exists('race_plan', $validated)) {
+                $this->saveRacePlan($route, $validated['race_plan']);
+            }
+
             return $route;
         });
 
@@ -66,7 +70,7 @@ class RouteController extends Controller
 
     public function show(Request $request, Route $route): JsonResponse|View
     {
-        $route->load(['routeControlPoints', 'routePoints', 'waypoints']);
+        $route->load(['routeControlPoints', 'routePoints', 'waypoints', 'racePlan.stops.waypoint']);
 
         if (! $request->expectsJson()) {
             return view('routes.show', compact('route'));
@@ -77,7 +81,7 @@ class RouteController extends Controller
 
     public function edit(Route $route): View
     {
-        $route->load(['routeControlPoints', 'routePoints', 'waypoints']);
+        $route->load(['routeControlPoints', 'routePoints', 'waypoints', 'racePlan.stops']);
 
         return view('routes.editor', compact('route'));
     }
@@ -111,6 +115,10 @@ class RouteController extends Controller
                 $this->replaceTrackPoints($route, [], $elevation, $geometry);
             }
 
+            if (array_key_exists('race_plan', $validated)) {
+                $this->saveRacePlan($route, $validated['race_plan']);
+            }
+
             $route->touch();
         });
 
@@ -139,6 +147,14 @@ class RouteController extends Controller
             'route_points.*.longitude' => ['required', 'numeric', 'between:-180,180'],
             'route_points.*.elevation_meters' => ['nullable', 'numeric', 'between:-12000,10000'],
             'route_points.*.track_segment_index' => ['sometimes', 'integer', 'min:0'],
+            'race_plan' => ['sometimes', 'array'],
+            'race_plan.start_at' => ['required_with:race_plan', 'date_format:Y-m-d\\TH:i'],
+            'race_plan.timezone' => ['required_with:race_plan', 'timezone'],
+            'race_plan.target_pace_seconds_per_km' => ['required_with:race_plan', 'integer', 'between:60,3600'],
+            'race_plan.checkpoint_interval_meters' => ['required_with:race_plan', 'integer', 'between:500,100000'],
+            'race_plan.stops' => ['present_with:race_plan', 'array'],
+            'race_plan.stops.*.waypoint_id' => ['required', 'integer', 'distinct', 'exists:waypoints,id'],
+            'race_plan.stops.*.stop_duration_seconds' => ['required', 'integer', 'between:0,86400'],
         ];
     }
 
@@ -155,6 +171,14 @@ class RouteController extends Controller
             'route_points.*.longitude' => ['required', 'numeric', 'between:-180,180'],
             'route_points.*.elevation_meters' => ['nullable', 'numeric', 'between:-12000,10000'],
             'route_points.*.track_segment_index' => ['sometimes', 'integer', 'min:0'],
+            'race_plan' => ['sometimes', 'array'],
+            'race_plan.start_at' => ['required_with:race_plan', 'date_format:Y-m-d\\TH:i'],
+            'race_plan.timezone' => ['required_with:race_plan', 'timezone'],
+            'race_plan.target_pace_seconds_per_km' => ['required_with:race_plan', 'integer', 'between:60,3600'],
+            'race_plan.checkpoint_interval_meters' => ['required_with:race_plan', 'integer', 'between:500,100000'],
+            'race_plan.stops' => ['present_with:race_plan', 'array'],
+            'race_plan.stops.*.waypoint_id' => ['required', 'integer', 'distinct', 'exists:waypoints,id'],
+            'race_plan.stops.*.stop_duration_seconds' => ['required', 'integer', 'between:0,86400'],
         ];
     }
 
@@ -200,7 +224,7 @@ class RouteController extends Controller
             $segmentIndex = (int) ($point['track_segment_index'] ?? 0);
 
             if ($previousPoint !== null && $segmentIndex === $previousPoint['segment_index']) {
-                $distanceFromStart += $this->distanceBetween(
+                $distanceFromStart += $geometry->distanceBetweenCoordinates(
                     (float) $previousPoint['latitude'],
                     (float) $previousPoint['longitude'],
                     (float) $point['latitude'],
@@ -245,6 +269,50 @@ class RouteController extends Controller
             );
             $waypoint->save();
         });
+    }
+
+    /** @param array<string, mixed> $data */
+    private function saveRacePlan(Route $route, array $data): void
+    {
+        if ($route->distance_meters === null || $route->distance_meters <= 0 || $route->routePoints()->count() < 2) {
+            throw \Illuminate\Validation\ValidationException::withMessages([
+                'race_plan' => 'Rute harus memiliki jarak sebelum rencana waktu bisa disimpan.',
+            ]);
+        }
+
+        $stops = $data['stops'] ?? [];
+        $waypointIds = collect($stops)->pluck('waypoint_id')->map(fn ($id): int => (int) $id);
+        $matchingCount = $route->waypoints()->whereIn('id', $waypointIds)->count();
+
+        if ($matchingCount !== $waypointIds->unique()->count()) {
+            throw \Illuminate\Validation\ValidationException::withMessages([
+                'race_plan.stops' => 'Titik berhenti harus berasal dari rute yang sedang direncanakan.',
+            ]);
+        }
+
+        if ($waypointIds->isNotEmpty() && $route->waypoints()->whereIn('id', $waypointIds)->whereNull('distance_meters')->exists()) {
+            throw \Illuminate\Validation\ValidationException::withMessages([
+                'race_plan.stops' => 'Titik berhenti harus memiliki posisi pada lintasan rute.',
+            ]);
+        }
+
+        $startAt = \Carbon\CarbonImmutable::createFromFormat(
+            'Y-m-d\\TH:i',
+            $data['start_at'],
+            $data['timezone'],
+        )->utc();
+
+        $plan = $route->racePlan()->updateOrCreate([], [
+            'start_at' => $startAt,
+            'timezone' => $data['timezone'],
+            'target_pace_seconds_per_km' => $data['target_pace_seconds_per_km'],
+            'checkpoint_interval_meters' => $data['checkpoint_interval_meters'],
+        ]);
+
+        $plan->stops()->delete();
+        if ($stops !== []) {
+            $plan->stops()->createMany($stops);
+        }
     }
 
 }

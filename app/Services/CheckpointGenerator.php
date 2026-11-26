@@ -12,13 +12,14 @@ class CheckpointGenerator
     /**
      * @return array{interval_meters: int, distance_meters: int, checkpoints: array<int, array<string, int|float|string>>}
      */
-    public function generate(Collection $points, ?int $distanceMeters = null): array
+    public function generate(Collection $points, ?int $distanceMeters = null, int $intervalMeters = self::INTERVAL_METERS): array
     {
         $distance = max(0, $distanceMeters ?? (int) ($points->last()?->distance_from_start_meters ?? 0));
+        $intervalMeters = max(1, $intervalMeters);
 
         if ($points->count() < 2 || $distance <= 0) {
             return [
-                'interval_meters' => self::INTERVAL_METERS,
+                'interval_meters' => $intervalMeters,
                 'distance_meters' => $distance,
                 'checkpoints' => [],
             ];
@@ -26,7 +27,7 @@ class CheckpointGenerator
 
         $checkpoints = [];
 
-        for ($target = self::INTERVAL_METERS; $target < $distance; $target += self::INTERVAL_METERS) {
+        for ($target = $intervalMeters; $target < $distance; $target += $intervalMeters) {
             $position = $this->interpolateAtDistance($points, $target);
 
             if ($position !== null) {
@@ -49,7 +50,7 @@ class CheckpointGenerator
         ];
 
         return [
-            'interval_meters' => self::INTERVAL_METERS,
+            'interval_meters' => $intervalMeters,
             'distance_meters' => $distance,
             'checkpoints' => $checkpoints,
         ];

@@ -5,6 +5,7 @@ namespace App\Models;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 
 #[Fillable([
     'name',
@@ -42,5 +43,10 @@ class Route extends Model
     public function waypoints(): HasMany
     {
         return $this->hasMany(Waypoint::class)->orderBy('sequence');
+    }
+
+    public function racePlan(): HasOne
+    {
+        return $this->hasOne(RacePlan::class);
     }
 }
