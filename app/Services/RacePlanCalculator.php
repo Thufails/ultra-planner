@@ -76,13 +76,17 @@ class RacePlanCalculator
         $timezone = $racePlan->timezone ?: 'Asia/Jakarta';
         $startAt = CarbonImmutable::instance($racePlan->start_at)->setTimezone($timezone);
         $paceSecondsPerKm = (int) $racePlan->target_pace_seconds_per_km;
+        $paceVariabilityPercent = (int) ($racePlan->pace_variability_percent ?? 0);
+        $pacingProfile = $this->buildPacingProfile($distanceMeters, $paceSecondsPerKm, $paceVariabilityPercent);
         $elapsedStopSeconds = 0;
         $schedule = [];
 
         foreach ($events as $event) {
-            $movingSeconds = (int) round(($paceSecondsPerKm * $event['distance_meters']) / 1_000);
+            $movingSeconds = $this->movingSecondsAt($pacingProfile, $event['distance_meters']);
             $arrivalAt = $startAt->addSeconds($movingSeconds + $elapsedStopSeconds);
-            $stopDurationSeconds = array_sum(array_column($event['stops'], 'duration_seconds'));
+            $stopDurationSeconds = $event['kind'] === 'finish'
+                ? 0
+                : array_sum(array_column($event['stops'], 'duration_seconds'));
             $departureAt = $arrivalAt->addSeconds($stopDurationSeconds);
 
             $schedule[] = [
@@ -100,6 +104,7 @@ class RacePlanCalculator
         return [
             'distance_meters' => $distanceMeters,
             'target_pace_seconds_per_km' => $paceSecondsPerKm,
+            'pace_variability_percent' => $paceVariabilityPercent,
             'checkpoint_interval_meters' => $intervalMeters,
             'start_at' => $startAt->toIso8601String(),
             'estimated_moving_time_seconds' => (int) round(($paceSecondsPerKm * $distanceMeters) / 1_000),
@@ -108,5 +113,103 @@ class RacePlanCalculator
             'terrain_adjusted' => false,
             'schedule' => $schedule,
         ];
+    }
+
+    /**
+     * Return moving-time offsets for track distances, reusing one pace profile
+     * for the full route (used when a timestamped simulation file is generated).
+     *
+     * @param array<int, int> $distances
+     * @return array<int, int>
+     */
+    public function movingSecondsForDistances(RacePlan $racePlan, Route $route, array $distances): array
+    {
+        $distanceMeters = (int) ($route->distance_meters ?? $route->routePoints->last()?->distance_from_start_meters ?? 0);
+        $profile = $this->buildPacingProfile(
+            $distanceMeters,
+            (int) $racePlan->target_pace_seconds_per_km,
+            (int) ($racePlan->pace_variability_percent ?? 0),
+        );
+
+        return array_map(fn (int $distance): int => $this->movingSecondsAt($profile, $distance), $distances);
+    }
+
+    /**
+     * Create a repeatable pace profile that varies around the target pace while
+     * preserving the target's total moving time. The four-kilometre wave is a
+     * simple simulation, not a terrain-aware prediction.
+     *
+     * @return array<int, array{start: int, end: int, elapsed_start: float, duration: float}>
+     */
+    private function buildPacingProfile(int $distanceMeters, int $targetPace, int $variabilityPercent): array
+    {
+        $rawSegments = [];
+        $rawTotalSeconds = 0.0;
+
+        for ($start = 0; $start < $distanceMeters; $start += 1_000) {
+            $end = min($distanceMeters, $start + 1_000);
+            $length = $end - $start;
+            $midpointKm = (($start + $end) / 2) / 1_000;
+            $wave = sin(($midpointKm / 4) * 2 * M_PI);
+            $factor = 1 + ($variabilityPercent / 100) * $wave;
+            $rawDuration = ($targetPace * $length / 1_000) * $factor;
+            $rawSegments[] = ['start' => $start, 'end' => $end, 'raw_duration' => $rawDuration];
+            $rawTotalSeconds += $rawDuration;
+        }
+
+        if ($rawTotalSeconds <= 0) {
+            return [];
+        }
+
+        $targetTotalSeconds = $targetPace * $distanceMeters / 1_000;
+        $scale = $targetTotalSeconds / $rawTotalSeconds;
+        $elapsedStart = 0.0;
+        $profile = [];
+
+        foreach ($rawSegments as $segment) {
+            $duration = $segment['raw_duration'] * $scale;
+            $profile[] = [
+                'start' => $segment['start'],
+                'end' => $segment['end'],
+                'elapsed_start' => $elapsedStart,
+                'duration' => $duration,
+            ];
+            $elapsedStart += $duration;
+        }
+
+        return $profile;
+    }
+
+    /** @param array<int, array{start: int, end: int, elapsed_start: float, duration: float}> $profile */
+    private function movingSecondsAt(array $profile, int $distanceMeters): int
+    {
+        if ($profile === []) {
+            return 0;
+        }
+
+        $low = 0;
+        $high = count($profile) - 1;
+
+        while ($low <= $high) {
+            $middle = intdiv($low + $high, 2);
+            $segment = $profile[$middle];
+
+            if ($distanceMeters <= $segment['end']) {
+                if ($distanceMeters < $segment['start']) {
+                    $high = $middle - 1;
+                    continue;
+                }
+
+                $ratio = max(0, min(1, ($distanceMeters - $segment['start']) / max(1, $segment['end'] - $segment['start'])));
+
+                return (int) round($segment['elapsed_start'] + ($segment['duration'] * $ratio));
+            }
+
+            $low = $middle + 1;
+        }
+
+        $last = $profile[array_key_last($profile)];
+
+        return (int) round($last['elapsed_start'] + $last['duration']);
     }
 }

@@ -25,16 +25,17 @@ Ultra Planner is a Laravel web app for planning trail and ultrarunning routes on
 - Waypoint changes are saved automatically when the user selects a map location; saved waypoints can be edited or deleted.
 - Elevation is an estimate from SRTM 30 m terrain data. Never substitute zero or invented values when elevation is unavailable.
 - GPX export contains route geometry, available elevation, manual waypoints, and automatic 5 km checkpoints. Waypoints are emitted in route-distance order.
-- Do not add invented activity timestamps, pace, or elapsed time to GPX. A route plan and a recorded activity have different semantics. Turn-by-turn support and app/device compatibility must not be claimed without testing.
+- Keep the standard route GPX free of activity timestamps. A separate, clearly named `SIMULASI` GPX may derive timestamps from a saved race plan and pace profile; label it as an estimate, not a recorded run. Do not claim Strava or device compatibility until the user tests it.
 - User plans to test GPX behavior with Strava. The displayed Strava message said time information was missing; revisit this during Phase 3 planning, without fabricating activity data.
-- Authentication, GPX import, race pace/ETA plans, fueling/hydration plans, and FIT/TCX export are not implemented yet.
+- Phase 3 race plan and estimated checkpoint/finish times are implemented, including a repeatable pace-variability profile and separate simulated activity GPX export. Authentication, GPX import, fueling/hydration plans, and FIT/TCX export are not implemented yet.
 
 ## Development status and next phase
 
 - Phase 0: project setup and foundation — complete.
 - Phase 1: route builder, route storage/editing, elevation profile, and GPX export — implemented.
 - Phase 2: route analysis, derived checkpoints, and manual waypoint management — implemented. GPX import compatibility testing remains a user-side follow-up.
-- Phase 3 is next: race plan and estimated checkpoint/finish times. The MVP brief describes inputs such as start time, target pace, stop duration, checkpoint interval, and optionally pace by segment; outputs include arrival/departure estimates at checkpoints and estimated finish time. Review the brief and agree the exact scope and schema before writing migrations.
+- Phase 3: race plan and estimated checkpoint/finish times — implemented. Inputs include start time, target pace, pace variability, stop duration, and checkpoint interval; outputs include arrival/departure estimates and finish time. A separate simulated activity GPX uses explicitly estimated timestamps. Per-segment manual pace is not currently supported.
+- Phase 4 is next: fueling and hydration planning. Review the MVP brief and agree the exact scope and schema before writing migrations.
 
 ## Collaboration workflow
 

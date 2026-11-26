@@ -18,6 +18,8 @@
 - Estimated elevation and an elevation profile based on 30 m SRTM terrain data via OpenTopoData.
 - Manual waypoints on saved routes: **Water station**, **Checkpoint**, and **Food station**. Waypoint locations can be selected or moved on the map.
 - GPX export for saved routes, including the track, available elevation data, manual waypoints, and automatic checkpoints.
+- Race plans with a start date/time, target pace, pace variability, stop durations, checkpoint ETAs, and a finish-time estimate.
+- Separate GPX downloads for a clean route file and a clearly named timestamped simulation based on a saved race plan.
 
 ## ⚙️ Technology
 
@@ -61,15 +63,16 @@ Place search uses caching and request delays. Routing and elevation services als
 3. Points are connected by direct lines by default. Enable **Follow roads** to request a walking route from the routing service.
 4. Review the distance, checkpoints, and estimated elevation profile. Elevation comes from terrain data, not GPS or a barometric altimeter.
 5. Save the route. Reopen it from **My Routes** to edit it or add waypoints.
-6. Download the GPX file from the editor or route details page.
+6. Download the route GPX from the editor or route details page. Save a race plan to also download a separate simulated activity GPX.
 
 Automatic checkpoints are calculated from the route geometry and are not stored in a separate table. Manual waypoints are stored in the `waypoints` table, and their distance is calculated against the route track.
 
 ## 📦 GPX notes
 
-- GPX files include the route name, track geometry, and elevation only when available.
+- Route GPX files include the route name, track geometry, and elevation only when available; they contain no activity timestamps.
+- Simulated activity GPX files are clearly marked `SIMULASI` and add timestamps derived from the saved race plan. They are estimates, not recorded runs; Strava or another service may treat them as uploaded activities. Future start times may not be accepted by the target service.
 - Manual waypoints and automatic checkpoints are exported as GPX waypoints. Apps and watches may display waypoints differently.
-- Pace, activity time, and per-point timestamps are not generated because Ultra Planner designs routes rather than recording GPS activities.
+- The simulated pace variation is a repeatable estimate around the target pace; total moving time remains based on the target average. It is not terrain-adjusted.
 - Turn-by-turn navigation is not guaranteed. GPX compatibility should be checked with the target app; Strava import has not yet been tested for this project.
 - GPX import is not currently available; the MVP focuses on route planning and export.
 
@@ -87,4 +90,4 @@ routes/web.php          Application routes
 
 ## 🔭 MVP status
 
-User authentication, GPX import, pace/ETA planning, fueling and hydration plans, and FIT/TCX export are not available yet. The app is being developed incrementally.
+Phase 3 race planning and ETA estimates are implemented. User authentication, GPX import, fueling and hydration plans, and FIT/TCX export are not available yet. Strava compatibility testing for route and simulated activity files remains a user-side follow-up.

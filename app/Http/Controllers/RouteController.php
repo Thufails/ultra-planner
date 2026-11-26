@@ -151,6 +151,7 @@ class RouteController extends Controller
             'race_plan.start_at' => ['required_with:race_plan', 'date_format:Y-m-d\\TH:i'],
             'race_plan.timezone' => ['required_with:race_plan', 'timezone'],
             'race_plan.target_pace_seconds_per_km' => ['required_with:race_plan', 'integer', 'between:60,3600'],
+            'race_plan.pace_variability_percent' => ['sometimes', 'required_with:race_plan', 'integer', 'between:0,50'],
             'race_plan.checkpoint_interval_meters' => ['required_with:race_plan', 'integer', 'between:500,100000'],
             'race_plan.stops' => ['present_with:race_plan', 'array'],
             'race_plan.stops.*.waypoint_id' => ['required', 'integer', 'distinct', 'exists:waypoints,id'],
@@ -175,6 +176,7 @@ class RouteController extends Controller
             'race_plan.start_at' => ['required_with:race_plan', 'date_format:Y-m-d\\TH:i'],
             'race_plan.timezone' => ['required_with:race_plan', 'timezone'],
             'race_plan.target_pace_seconds_per_km' => ['required_with:race_plan', 'integer', 'between:60,3600'],
+            'race_plan.pace_variability_percent' => ['sometimes', 'required_with:race_plan', 'integer', 'between:0,50'],
             'race_plan.checkpoint_interval_meters' => ['required_with:race_plan', 'integer', 'between:500,100000'],
             'race_plan.stops' => ['present_with:race_plan', 'array'],
             'race_plan.stops.*.waypoint_id' => ['required', 'integer', 'distinct', 'exists:waypoints,id'],
@@ -306,6 +308,7 @@ class RouteController extends Controller
             'start_at' => $startAt,
             'timezone' => $data['timezone'],
             'target_pace_seconds_per_km' => $data['target_pace_seconds_per_km'],
+            'pace_variability_percent' => $data['pace_variability_percent'] ?? 0,
             'checkpoint_interval_meters' => $data['checkpoint_interval_meters'],
         ]);
 

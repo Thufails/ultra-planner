@@ -84,6 +84,7 @@ class RacePlanController extends Controller
             'start_at' => [...$required, 'date_format:Y-m-d\\TH:i'],
             'timezone' => ['sometimes', 'required', 'timezone'],
             'target_pace_seconds_per_km' => [...$required, 'integer', 'between:60,3600'],
+            'pace_variability_percent' => ['sometimes', 'required', 'integer', 'between:0,50'],
             'checkpoint_interval_meters' => [...$required, 'integer', 'between:500,100000'],
             'stops' => [$partial ? 'sometimes' : 'present', 'array'],
             'stops.*.waypoint_id' => ['required', 'integer', 'distinct', 'exists:waypoints,id'],
@@ -111,7 +112,7 @@ class RacePlanController extends Controller
             )->utc();
         }
 
-        foreach (['target_pace_seconds_per_km', 'checkpoint_interval_meters'] as $field) {
+        foreach (['target_pace_seconds_per_km', 'pace_variability_percent', 'checkpoint_interval_meters'] as $field) {
             if (array_key_exists($field, $validated)) {
                 $attributes[$field] = $validated[$field];
             }

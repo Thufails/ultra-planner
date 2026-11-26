@@ -12,6 +12,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
     'start_at',
     'timezone',
     'target_pace_seconds_per_km',
+    'pace_variability_percent',
     'checkpoint_interval_meters',
 ])]
 class RacePlan extends Model
@@ -21,6 +22,7 @@ class RacePlan extends Model
         return [
             'start_at' => 'datetime',
             'target_pace_seconds_per_km' => 'integer',
+            'pace_variability_percent' => 'integer',
             'checkpoint_interval_meters' => 'integer',
         ];
     }

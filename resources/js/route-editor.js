@@ -49,6 +49,57 @@ function normalizePoints(points = []) {
         .filter((point) => Number.isFinite(point.latitude) && Number.isFinite(point.longitude));
 }
 
+function buildPacingProfile(distanceMeters, targetPaceSecondsPerKm, variabilityPercent) {
+    const rawSegments = [];
+    let rawTotalSeconds = 0;
+
+    for (let start = 0; start < distanceMeters; start += 1000) {
+        const end = Math.min(distanceMeters, start + 1000);
+        const midpointKm = ((start + end) / 2) / 1000;
+        const wave = Math.sin((midpointKm / 4) * 2 * Math.PI);
+        const factor = 1 + (variabilityPercent / 100) * wave;
+        const rawDuration = (targetPaceSecondsPerKm * (end - start) / 1000) * factor;
+        rawSegments.push({ start, end, rawDuration });
+        rawTotalSeconds += rawDuration;
+    }
+
+    if (rawTotalSeconds <= 0) return [];
+
+    const targetTotalSeconds = targetPaceSecondsPerKm * distanceMeters / 1000;
+    const scale = targetTotalSeconds / rawTotalSeconds;
+    let elapsedStart = 0;
+
+    return rawSegments.map((segment) => {
+        const duration = segment.rawDuration * scale;
+        const result = { start: segment.start, end: segment.end, elapsedStart, duration };
+        elapsedStart += duration;
+        return result;
+    });
+}
+
+function movingSecondsAtDistance(profile, distanceMeters) {
+    if (profile.length === 0) return 0;
+    let low = 0;
+    let high = profile.length - 1;
+
+    while (low <= high) {
+        const middle = Math.floor((low + high) / 2);
+        const segment = profile[middle];
+        if (distanceMeters <= segment.end) {
+            if (distanceMeters < segment.start) {
+                high = middle - 1;
+                continue;
+            }
+            const ratio = Math.max(0, Math.min(1, (distanceMeters - segment.start) / Math.max(1, segment.end - segment.start)));
+            return Math.round(segment.elapsedStart + segment.duration * ratio);
+        }
+        low = middle + 1;
+    }
+
+    const last = profile[profile.length - 1];
+    return Math.round(last.elapsedStart + last.duration);
+}
+
 function renderElevationChart(container, profile) {
     const points = profile
         .filter((point) => point.elevation_meters !== null && point.elevation_meters !== undefined
@@ -457,6 +508,8 @@ function initializeRouteEditor() {
     const raceTimeInput = editor.querySelector('[data-editor-race-time]');
     const racePaceInput = editor.querySelector('[data-editor-race-pace]');
     const racePaceLabel = editor.querySelector('[data-editor-race-pace-label]');
+    const raceVariabilityInput = editor.querySelector('[data-editor-race-variability]');
+    const raceVariabilityLabel = editor.querySelector('[data-editor-race-variability-label]');
     const raceIntervalInput = editor.querySelector('[data-editor-race-interval]');
     const raceTimezoneInput = editor.querySelector('[data-editor-race-timezone]');
     const raceTotal = editor.querySelector('[data-editor-race-total]');
@@ -522,10 +575,12 @@ function initializeRouteEditor() {
         racePreview.hidden = true;
         raceTable.hidden = true;
         const paceSeconds = Number(racePaceInput.value) || 0;
+        const variabilityPercent = Number(raceVariabilityInput?.value) || 0;
         if (racePaceLabel) {
             racePaceLabel.value = `${Math.floor(paceSeconds / 60)}:${String(paceSeconds % 60).padStart(2, '0')} min/km`;
             racePaceLabel.textContent = racePaceLabel.value;
         }
+        if (raceVariabilityLabel) raceVariabilityLabel.textContent = `${variabilityPercent}%`;
         const startValue = raceDateInput.value && raceTimeInput.value
             ? `${raceDateInput.value}T${raceTimeInput.value}`
             : '';
@@ -576,9 +631,10 @@ function initializeRouteEditor() {
             return hours ? `${hours} jam ${minutes} mnt` : `${minutes} mnt`;
         };
 
-        const movingSeconds = Math.round((paceSeconds * distanceMeters) / 1000);
+        const pacingProfile = buildPacingProfile(distanceMeters, paceSeconds, variabilityPercent);
+        const movingSeconds = movingSecondsAtDistance(pacingProfile, distanceMeters);
         const totalStopSeconds = [...events.values()].reduce(
-            (sum, event) => sum + event.stops.reduce((stopSum, stop) => stopSum + stop.seconds, 0),
+            (sum, event) => sum + (event.name === 'Finis' ? 0 : event.stops.reduce((stopSum, stop) => stopSum + stop.seconds, 0)),
             0,
         );
         const totalSeconds = movingSeconds + totalStopSeconds;
@@ -615,9 +671,9 @@ function initializeRouteEditor() {
 
         let previousStopSeconds = 0;
         [...events.values()].sort((a, b) => a.distance - b.distance).forEach((event) => {
-            const movingSeconds = Math.round((paceSeconds * event.distance) / 1000);
+            const movingSeconds = movingSecondsAtDistance(pacingProfile, event.distance);
             const arrival = startTimestamp + (movingSeconds + previousStopSeconds) * 1000;
-            const stopSeconds = event.stops.reduce((sum, stop) => sum + stop.seconds, 0);
+            const stopSeconds = event.name === 'Finis' ? 0 : event.stops.reduce((sum, stop) => sum + stop.seconds, 0);
             const departure = arrival + stopSeconds * 1000;
             const row = document.createElement('tr');
             const cells = [
@@ -1526,6 +1582,7 @@ function initializeRouteEditor() {
                 start_at: `${raceDateInput.value}T${raceTimeInput.value}`,
                 timezone: raceTimezoneInput?.value || 'Asia/Jakarta',
                 target_pace_seconds_per_km: targetPace,
+                pace_variability_percent: Number(raceVariabilityInput?.value) || 0,
                 checkpoint_interval_meters: checkpointIntervalMeters,
                 stops: [...editor.querySelectorAll('[data-editor-race-stop]:checked')].map((checkbox) => {
                     const row = checkbox.closest('[data-editor-race-stop-row]');
@@ -1540,7 +1597,7 @@ function initializeRouteEditor() {
         saveButton.disabled = true;
         saveExportButton.disabled = true;
         saveButton.textContent = 'Menyimpan…';
-        saveExportButton.textContent = exportAfterSave ? 'Menyimpan & menyiapkan…' : 'Simpan & unduh GPX';
+        saveExportButton.textContent = exportAfterSave ? 'Menyimpan & menyiapkan…' : 'Simpan & unduh GPX Rute';
 
         try {
             const isEditing = config.mode === 'edit';
@@ -1609,7 +1666,7 @@ function initializeRouteEditor() {
 
             const successMessage = savedWithoutElevation
                 ? 'Rute tersimpan dan GPX diunduh tanpa data elevasi karena layanan belum merespons.'
-                : 'Rute tersimpan dan file GPX berhasil diunduh.';
+                : 'Rute tersimpan dan GPX Rute berhasil diunduh.';
             showMessage(successMessage);
             showAppToast(successMessage);
         } catch (error) {
@@ -1619,14 +1676,14 @@ function initializeRouteEditor() {
             saveButton.disabled = false;
             saveExportButton.disabled = false;
             saveButton.textContent = config.mode === 'edit' ? 'Simpan perubahan' : 'Simpan rute';
-            saveExportButton.textContent = 'Simpan & unduh GPX';
+            saveExportButton.textContent = 'Simpan & unduh GPX Rute';
         }
     };
 
     saveButton.addEventListener('click', () => saveRoute());
     saveExportButton.addEventListener('click', () => saveRoute(true));
 
-    [raceDateInput, raceTimeInput, racePaceInput, raceIntervalInput].forEach((input) => {
+    [raceDateInput, raceTimeInput, racePaceInput, raceVariabilityInput, raceIntervalInput].forEach((input) => {
         input?.addEventListener('input', updateRacePlanPreview);
         input?.addEventListener('change', updateRacePlanPreview);
     });
@@ -1793,6 +1850,9 @@ function initializeRacePlan(config) {
     const deleteButton = form.querySelector('[data-race-plan-delete]');
     const paceInput = form.elements.target_pace_seconds_per_km;
     const paceLabel = form.querySelector('[data-race-pace-label]');
+    const variabilityInput = form.elements.pace_variability_percent;
+    const variabilityLabel = form.querySelector('[data-race-variability-label]');
+    const simulationDownload = document.querySelector('[data-race-plan-simulation-download]');
     const estimatePanel = document.querySelector('[data-race-plan-estimate]');
     const summary = document.querySelector('[data-race-plan-summary]');
     const totalLabel = document.querySelector('[data-race-plan-total]');
@@ -1809,8 +1869,14 @@ function initializeRacePlan(config) {
         paceLabel.textContent = paceLabel.value;
     };
 
+    const updateVariabilityLabel = () => {
+        if (variabilityLabel) variabilityLabel.textContent = `${Number(variabilityInput.value) || 0}%`;
+    };
+
     paceInput.addEventListener('input', updatePaceLabel);
+    variabilityInput?.addEventListener('input', updateVariabilityLabel);
     updatePaceLabel();
+    updateVariabilityLabel();
 
     const renderEstimate = (payload) => {
         const estimate = payload?.estimate;
@@ -1899,6 +1965,7 @@ function initializeRacePlan(config) {
             start_at: `${form.elements.start_date.value}T${form.elements.start_time.value}`,
             timezone: form.elements.timezone.value,
             target_pace_seconds_per_km: Number(paceInput.value),
+            pace_variability_percent: Number(variabilityInput.value) || 0,
             checkpoint_interval_meters: Math.round(intervalKm * 1000),
             stops,
         };
@@ -1918,11 +1985,12 @@ function initializeRacePlan(config) {
             }
 
             form.dataset.racePlanExists = 'true';
+            if (simulationDownload) simulationDownload.hidden = false;
             saveButton.textContent = 'Perbarui race plan';
             deleteButton.hidden = false;
             deleteButton.disabled = false;
             renderEstimate(result);
-            setMessage('Race plan tersimpan. ETA ini masih berdasarkan pace datar.');
+            setMessage('Race plan tersimpan. Variasi pace disimulasikan; estimasi belum menyesuaikan medan.');
         } catch (error) {
             setMessage(error.message || 'Race plan gagal disimpan.', true);
         } finally {
@@ -1953,12 +2021,15 @@ function initializeRacePlan(config) {
             form.elements.timezone.value = 'Asia/Jakarta';
             paceInput.value = '360';
             updatePaceLabel();
+            if (variabilityInput) variabilityInput.value = '0';
+            updateVariabilityLabel();
             form.elements.checkpoint_interval_km.value = '5';
             form.querySelectorAll('[data-race-stop-waypoint]').forEach((checkbox) => {
                 checkbox.checked = false;
             });
             deleteButton.hidden = true;
             saveButton.textContent = 'Simpan race plan';
+            if (simulationDownload) simulationDownload.hidden = true;
             estimatePanel.hidden = true;
             totalLabel.hidden = true;
             setMessage('Race plan dihapus.');

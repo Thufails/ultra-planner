@@ -33,6 +33,7 @@
     $racePlanStops = $racePlan?->stops->keyBy('waypoint_id') ?? collect();
     $racePlanStartAt = $racePlan?->start_at?->setTimezone($racePlan->timezone)->format('Y-m-d\\TH:i');
     $racePlanPaceSeconds = $racePlan?->target_pace_seconds_per_km ?? 360;
+    $racePlanVariabilityPercent = $racePlan?->pace_variability_percent ?? 0;
     $racePlanDate = $racePlanStartAt ? substr($racePlanStartAt, 0, 10) : '';
     $racePlanTime = $racePlanStartAt ? substr($racePlanStartAt, 11, 5) : '';
 @endphp
@@ -63,7 +64,7 @@
                 <button class="button button-secondary" type="button" data-locate>◎ Lokasi saya</button>
                 <button class="button button-secondary" type="button" data-undo disabled>Undo</button>
                 <button class="button button-quiet" type="button" data-clear disabled>Hapus semua</button>
-                <button class="button button-secondary" type="button" data-save-export>Simpan &amp; unduh GPX</button>
+                <button class="button button-secondary" type="button" data-save-export>Simpan &amp; unduh GPX Rute</button>
                 <button class="button button-primary" type="button" data-save>
                     {{ $isEditing ? 'Simpan perubahan' : 'Simpan rute' }}
                 </button>
@@ -178,6 +179,10 @@
                     <div class="race-plan-control-heading"><span>Target pace</span><output data-editor-race-pace-label>{{ intdiv($racePlanPaceSeconds, 60) }}:{{ str_pad((string) ($racePlanPaceSeconds % 60), 2, '0', STR_PAD_LEFT) }} min/km</output></div>
                     <input type="range" data-editor-race-pace min="180" max="1800" step="5" value="{{ $racePlanPaceSeconds }}" aria-label="Target pace dalam detik per kilometer">
                 </div>
+                <label class="race-plan-variability-field">Variasi pace
+                    <div class="race-plan-variability-control"><input type="range" data-editor-race-variability min="0" max="50" step="1" value="{{ $racePlanVariabilityPercent }}" aria-label="Variasi pace dalam persen"><output data-editor-race-variability-label>{{ $racePlanVariabilityPercent }}%</output></div>
+                    <small>0% menjaga pace stabil; angka lebih besar membuat pace naik-turun per segmen. Rata-rata tetap target.</small>
+                </label>
                 <label>Interval checkpoint
                     <div class="race-plan-interval-input"><input type="number" data-editor-race-interval min="0.5" max="100" step="0.5" value="{{ number_format(($racePlan?->checkpoint_interval_meters ?? 5000) / 1000, 1, '.', '') }}"><span>km</span></div>
                 </label>
@@ -210,7 +215,7 @@
                         <tbody data-editor-race-schedule></tbody>
                     </table>
                 </div>
-                <p class="race-plan-disclaimer">Estimasi berdasarkan pace dan waktu berhenti, belum menyesuaikan medan. Rencana ini tidak dimasukkan ke file GPX.</p>
+                <p class="race-plan-disclaimer">Estimasi mengikuti pola variasi pace yang dipilih dan durasi berhenti, belum menyesuaikan medan. GPX Rute tidak memuat timestamp; GPX Simulasi tersedia setelah rute dan race plan disimpan.</p>
             </div>
             </section>
         </div>

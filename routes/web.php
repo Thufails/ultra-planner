@@ -5,6 +5,7 @@ use App\Http\Controllers\RouteCheckpointController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\ElevationPreviewController;
 use App\Http\Controllers\RouteGpxExportController;
+use App\Http\Controllers\RacePlanActivityGpxExportController;
 use App\Http\Controllers\LocationSearchController;
 use App\Http\Controllers\RoutePreviewController;
 use App\Http\Controllers\RouteWaypointController;
@@ -25,6 +26,8 @@ Route::post('routes/preview', RoutePreviewController::class)
     ->name('routes.preview');
 Route::get('routes/{route}/export/gpx', RouteGpxExportController::class)
     ->name('routes.export.gpx');
+Route::get('routes/{route}/race-plan/export/activity-gpx', RacePlanActivityGpxExportController::class)
+    ->name('routes.race-plan.export.activity-gpx');
 Route::get('routes/{route}/checkpoints', RouteCheckpointController::class)
     ->name('routes.checkpoints.index');
 Route::apiResource('routes.waypoints', RouteWaypointController::class)
