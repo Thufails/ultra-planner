@@ -40,6 +40,7 @@ class RacePlanActivityGpxExportController extends Controller
         $gpx .= "<gpx version=\"1.1\" creator=\"Ultra Planner — SIMULASI\" xmlns=\"http://www.topografix.com/GPX/1/1\">\n";
         $gpx .= '  <metadata><name>' . $this->escapeXml('SIMULASI - ' . $route->name) . "</name></metadata>\n";
         $gpx .= '  <trk><name>' . $this->escapeXml('SIMULASI - ' . $route->name) . "</name>\n";
+        $gpx .= "    <type>TrailRun</type>\n";
 
         foreach ($points as $index => $point) {
             $latitude = (float) $point->latitude;

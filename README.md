@@ -71,9 +71,10 @@ Automatic checkpoints are calculated from the route geometry and are not stored 
 
 - Route GPX files include the route name, track geometry, and elevation only when available; they contain no activity timestamps.
 - Simulated activity GPX files are clearly marked `SIMULASI` and add timestamps derived from the saved race plan. They are estimates, not recorded runs; Strava or another service may treat them as uploaded activities. Future start times may not be accepted by the target service.
+- The user tested a simulated activity GPX upload to Strava: it was accepted as a Trail Run, and the displayed distance, pace, moving time, elevation gain, maximum elevation, and calories were confirmed to match the simulation. This is a user-reported test of this file and setup, not a guarantee for every GPX file, account, or platform.
 - Manual waypoints and automatic checkpoints are exported as GPX waypoints. Apps and watches may display waypoints differently.
 - The simulated pace variation is a repeatable estimate around the target pace; total moving time remains based on the target average. It is not terrain-adjusted.
-- Turn-by-turn navigation is not guaranteed. GPX compatibility should be checked with the target app; Strava import has not yet been tested for this project.
+- Turn-by-turn navigation is not guaranteed. Import behavior and waypoint display can vary by target app; test each platform and file type you plan to use.
 - GPX import is not currently available; the MVP focuses on route planning and export.
 
 ## 🧱 Key structure
@@ -90,4 +91,4 @@ routes/web.php          Application routes
 
 ## 🔭 MVP status
 
-Phase 3 race planning and ETA estimates are implemented. User authentication, GPX import, fueling and hydration plans, and FIT/TCX export are not available yet. Strava compatibility testing for route and simulated activity files remains a user-side follow-up.
+Phase 3 race planning, ETA estimates, and separate route/simulated activity GPX exports are implemented. The user has successfully tested a simulated activity GPX in Strava and confirmed its displayed activity type and statistics. User authentication, GPX import, fueling and hydration plans, and FIT/TCX export are not available yet.
